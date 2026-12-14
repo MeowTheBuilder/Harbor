@@ -34,11 +34,6 @@ jobs:
         platform:
           - name: Windows
             runner: windows-latest
-          - name: macOS
-            runner: macos-15
-            target: aarch64-apple-darwin
-          - name: Linux
-            runner: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -127,7 +122,12 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Prepare build assets
-        run: pnpm run setup
+        run: |
+          pnpm run setup:fonts
+          pnpm run setup:libmpv
+          pnpm run setup:vcruntime
+          pnpm run setup:mpv
+          pnpm run setup:binaries
 
       - name: Build app without installers (macOS)
         if: matrix.platform.name == 'macOS'
@@ -136,3 +136,24 @@ jobs:
       - name: Build app without installers
         if: matrix.platform.name != 'macOS'
         run: pnpm tauri build --no-bundle
+
+      - name: Package Windows build
+        if: matrix.platform.name == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
+          Copy-Item src-tauri/target/release/harbor.exe dist-win/
+          Copy-Item src-tauri/target/release/*.dll dist-win/ -ErrorAction SilentlyContinue
+          if (Test-Path src-tauri/target/release/binaries) { Copy-Item -Recurse src-tauri/target/release/binaries dist-win/ }
+          if (Test-Path src-tauri/target/release/fonts) { Copy-Item -Recurse src-tauri/target/release/fonts dist-win/ }
+          if (Test-Path src-tauri/target/release/resources) { Copy-Item -Recurse src-tauri/target/release/resources dist-win/ }
+          if (Test-Path src-tauri/vcruntime) { Copy-Item src-tauri/vcruntime/*.dll dist-win/ -ErrorAction SilentlyContinue }
+          if (Test-Path src-tauri/libmpv) { Copy-Item src-tauri/libmpv/*.dll dist-win/ -ErrorAction SilentlyContinue }
+
+      - name: Upload Windows build artifact
+        if: matrix.platform.name == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: harbor-windows-speed-probe
+          path: dist-win/
+          if-no-files-found: error
