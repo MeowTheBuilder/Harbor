@@ -138,6 +138,11 @@ jobs:
         if: matrix.platform.name == 'macOS'
         run: pnpm tauri build --no-bundle --target ${{ matrix.platform.target }} ${{ steps.macos-libraries.outputs.config }}
 
+      - name: Clear stale moonshine venv from rust-cache (Windows)
+        if: matrix.platform.name == 'Windows'
+        shell: pwsh
+        run: Remove-Item -Recurse -Force -ErrorAction SilentlyContinue src-tauri/target/moonshine-toolchain
+
       - name: Build app without installers
         if: matrix.platform.name != 'macOS'
         run: pnpm tauri build --no-bundle
