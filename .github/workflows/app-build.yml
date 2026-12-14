@@ -140,9 +140,7 @@ jobs:
 
       - name: Build app without installers
         if: matrix.platform.name != 'macOS'
-        run: |
-          pnpm run build:desktop
-          pnpm tauri build --no-bundle --ci
+        run: pnpm tauri build --no-bundle
 
       - name: Build Windows installer (Shipyard)
         if: matrix.platform.name == 'Windows'
