@@ -158,7 +158,9 @@ export const ModernRow = memo(function ModernRow({
             <span className="text-[12.5px] font-semibold text-accent">{t("Harbor's pick")}</span>
           )}
           {isFastest && (
-            <span className="text-[12.5px] font-semibold text-emerald-400">{t("Fastest")}</span>
+            <span className="text-[12.5px] font-semibold text-emerald-400">
+              {resolution ? t("Best {res}", { res: resolution }) : t("Best")}
+            </span>
           )}
           {playedLast && <PlayedLastBadge />}
           <HostMatchChip match={match} />

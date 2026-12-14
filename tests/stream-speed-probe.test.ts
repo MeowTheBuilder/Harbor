@@ -48,7 +48,7 @@ test("streamProbeKey produces stable keys for url, hash, and fallback", () => {
 });
 
 test("probeHttpUrlSpeed measures streamed bytes and handles errors", async () => {
-  const chunk = new Uint8Array(256 * 1024);
+  const chunk = new Uint8Array(128 * 1024);
   const mockFetch: typeof fetch = async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -70,7 +70,7 @@ test("probeHttpUrlSpeed measures streamed bytes and handles errors", async () =>
   });
   assert.equal(ok.status, "ok");
   if (ok.status === "ok") {
-    assert.equal(ok.bytes, 512 * 1024);
+    assert.equal(ok.bytes, 256 * 1024);
     assert.ok(ok.mbps > 0);
     assert.ok(ok.latencyMs >= 1);
     assert.ok(liveCalls >= 1);

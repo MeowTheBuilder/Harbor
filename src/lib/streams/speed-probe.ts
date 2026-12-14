@@ -10,8 +10,8 @@ import type { ScoredStream } from "./types";
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 const probeFetch: typeof fetch = isTauri ? (tauriHttpFetch as unknown as typeof fetch) : safeFetch;
 
-const PROBE_RANGE_BYTES = 1024 * 1024; // 1 MiB sample
-const PROBE_TIMEOUT_MS = 3500;
+const PROBE_RANGE_BYTES = 256 * 1024; // 256 KiB sample: fast and avoids bandwidth contention
+const PROBE_TIMEOUT_MS = 7000;
 const PROBE_TTL_MS = 5 * 60 * 1000;
 const MANIFEST_URL_RX = /\.(m3u8|mpd)(\?|#|$)/i;
 
@@ -294,45 +294,98 @@ export function isStreamProbeable(stream: ScoredStream, debrids: DebridStore[]):
   return false;
 }
 
+export function speedVerdictRank(v: SpeedVerdict | null): number {
+  switch (v) {
+    case "smooth":
+      return 4;
+    case "ok":
+      return 3;
+    case "tight":
+      return 2;
+    case "slow":
+      return 1;
+    default:
+      return 3;
+  }
+}
+
+function isBetterProbedCandidate(
+  a: { stream: ScoredStream; result: Extract<StreamSpeedState, { status: "ok" }> },
+  b: { stream: ScoredStream; result: Extract<StreamSpeedState, { status: "ok" }> },
+): boolean {
+  const dv = speedVerdictRank(a.result.verdict) - speedVerdictRank(b.result.verdict);
+  if (dv !== 0) return dv > 0;
+  if (a.result.mbps !== b.result.mbps) return a.result.mbps > b.result.mbps;
+  return a.result.latencyMs < b.result.latencyMs;
+}
+
 export function pickFastestProbedStream<T extends ScoredStream>(
   streams: readonly T[],
 ): { stream: T; result: Extract<StreamSpeedState, { status: "ok" }> } | null {
-  let best: { stream: T; result: Extract<StreamSpeedState, { status: "ok" }> } | null = null;
-  const verdictRank = (v: SpeedVerdict | null) => {
-    switch (v) {
-      case "smooth":
+  const resRank = (r: ScoredStream["resolution"]) => {
+    switch (r) {
+      case "4K":
+        return 5;
+      case "1080p":
+        return 4;
+      case "720p":
         return 3;
-      case "ok":
+      case "480p":
         return 2;
-      case "tight":
+      case "SD":
         return 1;
-      case "slow":
-        return 0;
       default:
-        return 2;
+        return 0;
     }
   };
+  let best: { stream: T; result: Extract<StreamSpeedState, { status: "ok" }> } | null = null;
   for (const s of streams) {
     const state = readStreamSpeed(streamProbeKey(s));
     if (state.status !== "ok") continue;
+    const cand = { stream: s, result: state };
     if (!best) {
-      best = { stream: s, result: state };
+      best = cand;
       continue;
     }
-    const dv = verdictRank(state.verdict) - verdictRank(best.result.verdict);
-    if (dv !== 0) {
-      if (dv > 0) best = { stream: s, result: state };
+    // Prefer higher quality as long as the stream is playable (not "slow"); otherwise prefer playable.
+    const aPlayable = state.verdict !== "slow";
+    const bPlayable = best.result.verdict !== "slow";
+    if (aPlayable !== bPlayable) {
+      if (aPlayable) best = cand;
       continue;
     }
-    if (state.mbps !== best.result.mbps) {
-      if (state.mbps > best.result.mbps) best = { stream: s, result: state };
+    const dr = resRank(s.resolution) - resRank(best.stream.resolution);
+    if (dr !== 0) {
+      if (dr > 0) best = cand;
       continue;
     }
-    if (state.latencyMs < best.result.latencyMs) {
-      best = { stream: s, result: state };
-    }
+    if (isBetterProbedCandidate(cand, best)) best = cand;
   }
   return best;
+}
+
+/** Returns the probe key of the best playable stream for each resolution tier. */
+export function bestProbeKeysByQuality<T extends ScoredStream>(
+  streams: readonly T[],
+  resolutionOf: (s: T) => string | null,
+): Set<string> {
+  const bestByRes = new Map<
+    string,
+    { key: string; stream: T; result: Extract<StreamSpeedState, { status: "ok" }> }
+  >();
+  for (const s of streams) {
+    const res = resolutionOf(s);
+    if (!res) continue;
+    const state = readStreamSpeed(streamProbeKey(s));
+    if (state.status !== "ok") continue;
+    const key = streamProbeKey(s);
+    const cand = { key, stream: s, result: state };
+    const prev = bestByRes.get(res);
+    if (!prev || isBetterProbedCandidate(cand, prev)) {
+      bestByRes.set(res, cand);
+    }
+  }
+  return new Set([...bestByRes.values()].map((v) => v.key));
 }
 
 export function useStreamSpeedProbes(opts: {
@@ -408,7 +461,7 @@ export function useStreamSpeedProbes(opts: {
   );
 
   const probeBatch = useCallback(
-    async (streams: readonly ScoredStream[], limit = 8, concurrency = 3) => {
+    async (streams: readonly ScoredStream[], limit = 10, concurrency = 1) => {
       batchAcRef.current?.abort();
       const ctrl = new AbortController();
       batchAcRef.current = ctrl;

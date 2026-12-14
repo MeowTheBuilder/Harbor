@@ -9,8 +9,10 @@ import {
   prewarmP2pStream,
 } from "@/lib/streams/p2p-prewarm";
 import {
+  bestProbeKeysByQuality,
   isStreamProbeable,
   pickFastestProbedStream,
+  streamProbeKey,
   type StreamSpeedState,
 } from "@/lib/streams/speed-probe";
 import type { ScoredStream } from "@/lib/streams/types";
@@ -25,6 +27,7 @@ import { ModernRows } from "./modern-rows";
 import {
   applyModernFilters,
   holdRows,
+  knownResolution,
   knownSeeders,
   pickModern,
   sortModern,
@@ -206,6 +209,10 @@ export function ModernList({
     () => (speedProbe ? pickFastestProbedStream(rows) : null),
     [rows, speedProbe, speedVersion],
   );
+  const bestKeysByQuality = useMemo(
+    () => (speedProbe ? bestProbeKeysByQuality(rows, knownResolution) : new Set<string>()),
+    [rows, speedProbe, speedVersion],
+  );
   const hasProbeable = useMemo(
     () => (speedProbe ? rows.some((s) => isStreamProbeable(s, debrids)) : false),
     [rows, debrids, speedProbe],
@@ -260,7 +267,11 @@ export function ModernList({
               ? {
                   probing: speedProbe.batchProgress,
                   fastest: fastest
-                    ? { mbps: fastest.result.mbps, latencyMs: fastest.result.latencyMs }
+                    ? {
+                        mbps: fastest.result.mbps,
+                        latencyMs: fastest.result.latencyMs,
+                        resolution: knownResolution(fastest.stream),
+                      }
                     : null,
                   hasProbeable,
                   onProbe: () => void speedProbe.probeBatch(rows),
@@ -289,7 +300,7 @@ export function ModernList({
               queued={stream.infoHash != null && queuedHash === stream.infoHash}
               mostSeeders={mostSeeders}
               speedState={speedProbe ? speedProbe.getSpeed(stream) : undefined}
-              isFastest={fastest !== null && rowId(fastest.stream) === rowId(stream)}
+              isFastest={speedProbe ? bestKeysByQuality.has(streamProbeKey(stream)) : false}
               onProbeSpeed={speedProbe ? probeRow : undefined}
               onPlay={play}
               onIntent={warmUp}

@@ -38,7 +38,9 @@ function orderSentence(t: Translate, name: ModernOrderName, sort: ModernSort | n
     case "size":
       return up ? t("Sorted by size, smallest first.") : t("Sorted by size, largest first.");
     case "speed":
-      return up ? t("Sorted by speed, slowest first.") : t("Sorted by speed, fastest first.");
+      return up
+        ? t("Grouped by quality, slowest first.")
+        : t("Grouped by quality, best speed first.");
   }
 }
 
@@ -58,7 +60,7 @@ const LINK =
 
 export type ModernSpeedProbeBar = {
   probing: { done: number; total: number } | null;
-  fastest: { mbps: number; latencyMs: number } | null;
+  fastest: { mbps: number; latencyMs: number; resolution?: string | null } | null;
   hasProbeable: boolean;
   onProbe: () => void;
   onStop: () => void;
@@ -150,7 +152,12 @@ export function ModernOrder({
               }`}
             >
               <span>
-                {t("Fastest: {speed}", { speed: formatSpeedMbps(speedProbe.fastest.mbps) })}
+                {speedProbe.fastest.resolution
+                  ? t("Best ({res}): {speed}", {
+                      res: speedProbe.fastest.resolution,
+                      speed: formatSpeedMbps(speedProbe.fastest.mbps),
+                    })
+                  : t("Best: {speed}", { speed: formatSpeedMbps(speedProbe.fastest.mbps) })}
               </span>
               <span className="text-ink-subtle">· {speedProbe.fastest.latencyMs}ms</span>
             </button>

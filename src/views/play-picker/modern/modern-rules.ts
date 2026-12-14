@@ -361,6 +361,26 @@ export function sortModern<T extends ScoredStream>(
 ): T[] {
   if (!sort) return streams;
   const direction = sort.dir === "asc" ? 1 : -1;
+  if (sort.key === "speed") {
+    const resTier = (s: T): number => {
+      const r = knownResolution(s);
+      return r === null ? 0 : RESOLUTIONS.length - RESOLUTIONS.indexOf(r) + 1;
+    };
+    return streams
+      .map((stream) => ({
+        stream,
+        res: resTier(stream),
+        speed: speedMbps ? speedMbps(stream) : null,
+      }))
+      .sort((a, b) => {
+        if (a.res !== b.res) return b.res - a.res;
+        if (a.speed === null || b.speed === null) {
+          return a.speed === b.speed ? 0 : a.speed === null ? 1 : -1;
+        }
+        return (a.speed - b.speed) * direction;
+      })
+      .map((entry) => entry.stream);
+  }
   return streams
     .map((stream) => ({ stream, value: sortValue(stream, sort.key, speedMbps) }))
     .sort((a, b) => {
