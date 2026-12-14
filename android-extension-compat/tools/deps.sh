@@ -96,7 +96,13 @@ else
   elif command -v tar.exe >/dev/null 2>&1; then
     rm -rf "$R/tools/dex-tools/.extract"
     mkdir -p "$R/tools/dex-tools/.extract"
-    tar.exe -xf "$R/tools/dex-tools/dex-tools-v2.4.zip" -C "$R/tools/dex-tools/.extract"
+    ZIP_WIN="$R/tools/dex-tools/dex-tools-v2.4.zip"
+    OUT_WIN="$R/tools/dex-tools/.extract"
+    if command -v cygpath >/dev/null 2>&1; then
+      ZIP_WIN="$(cygpath -w "$ZIP_WIN")"
+      OUT_WIN="$(cygpath -w "$OUT_WIN")"
+    fi
+    tar.exe -xf "$ZIP_WIN" -C "$OUT_WIN"
     cp "$R/tools/dex-tools/.extract"/dex-tools-v2.4/lib/*.jar "$DEXLIB"/
     rm -rf "$R/tools/dex-tools/.extract"
   else

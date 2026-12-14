@@ -129,6 +129,11 @@ jobs:
           pnpm run setup:mpv
           pnpm run setup:binaries
 
+      - name: Install unzip (Windows)
+        if: matrix.platform.name == 'Windows'
+        shell: pwsh
+        run: choco install unzip -y
+
       - name: Build app without installers (macOS)
         if: matrix.platform.name == 'macOS'
         run: pnpm tauri build --no-bundle --target ${{ matrix.platform.target }} ${{ steps.macos-libraries.outputs.config }}
