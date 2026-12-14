@@ -93,6 +93,12 @@ else
     bsdtar -xf "$R/tools/dex-tools/dex-tools-v2.4.zip" -C "$R/tools/dex-tools/.extract"
     cp "$R/tools/dex-tools/.extract"/dex-tools-v2.4/lib/*.jar "$DEXLIB"/
     rm -rf "$R/tools/dex-tools/.extract"
+  elif command -v tar.exe >/dev/null 2>&1; then
+    rm -rf "$R/tools/dex-tools/.extract"
+    mkdir -p "$R/tools/dex-tools/.extract"
+    tar.exe -xf "$R/tools/dex-tools/dex-tools-v2.4.zip" -C "$R/tools/dex-tools/.extract"
+    cp "$R/tools/dex-tools/.extract"/dex-tools-v2.4/lib/*.jar "$DEXLIB"/
+    rm -rf "$R/tools/dex-tools/.extract"
   else
     echo "FAILED no unzip or bsdtar to extract dex-tools with"
     exit 1

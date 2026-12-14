@@ -3,7 +3,7 @@ name: App build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feat/stream-speed-probe]
     paths-ignore:
       - .github/ISSUE_TEMPLATE/**
       - docs/**
@@ -137,23 +137,15 @@ jobs:
         if: matrix.platform.name != 'macOS'
         run: pnpm tauri build --no-bundle
 
-      - name: Package Windows build
+      - name: Build Windows installer (Shipyard)
         if: matrix.platform.name == 'Windows'
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist-win | Out-Null
-          Copy-Item src-tauri/target/release/harbor.exe dist-win/
-          Copy-Item src-tauri/target/release/*.dll dist-win/ -ErrorAction SilentlyContinue
-          if (Test-Path src-tauri/target/release/binaries) { Copy-Item -Recurse src-tauri/target/release/binaries dist-win/ }
-          if (Test-Path src-tauri/target/release/fonts) { Copy-Item -Recurse src-tauri/target/release/fonts dist-win/ }
-          if (Test-Path src-tauri/target/release/resources) { Copy-Item -Recurse src-tauri/target/release/resources dist-win/ }
-          if (Test-Path src-tauri/vcruntime) { Copy-Item src-tauri/vcruntime/*.dll dist-win/ -ErrorAction SilentlyContinue }
-          if (Test-Path src-tauri/libmpv) { Copy-Item src-tauri/libmpv/*.dll dist-win/ -ErrorAction SilentlyContinue }
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-shipyard.ps1 -SkipApp -Channel stable
 
-      - name: Upload Windows build artifact
+      - name: Upload Windows installer artifact
         if: matrix.platform.name == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: harbor-windows-speed-probe
-          path: dist-win/
+          name: harbor-windows-installer
+          path: installer/src-tauri/target/release/harbor-shipyard-*-windows.exe
           if-no-files-found: error
