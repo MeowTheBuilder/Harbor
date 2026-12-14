@@ -8,6 +8,11 @@ import {
   abandonPrewarmedStream,
   prewarmP2pStream,
 } from "@/lib/streams/p2p-prewarm";
+import {
+  isStreamProbeable,
+  pickFastestProbedStream,
+  type StreamSpeedState,
+} from "@/lib/streams/speed-probe";
 import type { ScoredStream } from "@/lib/streams/types";
 import type { PlayEpisode } from "@/lib/view";
 import { addonInstanceKey, streamIdentity } from "../picker-utils";
@@ -28,6 +33,15 @@ import {
 import { useModernState } from "./modern-state";
 
 const FIRST_ROWS = 100;
+
+export type StreamSpeedControls = {
+  version: number;
+  batchProgress: { done: number; total: number } | null;
+  probeOne: (stream: ScoredStream) => Promise<StreamSpeedState>;
+  probeBatch: (streams: readonly ScoredStream[]) => Promise<void>;
+  stopBatch: () => void;
+  getSpeed: (stream: ScoredStream) => StreamSpeedState;
+};
 
 export type ModernListProps = {
   modeSwitch?: ReactNode;
@@ -55,6 +69,7 @@ export type ModernListProps = {
   resolvingStream: ScoredStream | null;
   queuedHash: string | null;
   inSession: boolean;
+  speedProbe?: StreamSpeedControls;
 };
 
 /** One add-on can be installed twice, and one torrent can be offered behind several links. */
@@ -115,6 +130,7 @@ export function ModernList({
   resolvingStream,
   queuedHash,
   inSession,
+  speedProbe,
 }: ModernListProps) {
   const t = useT();
   const { settings } = useSettings();
@@ -122,6 +138,7 @@ export function ModernList({
   const { filters, clearFilters, setSort } = state;
   const ctx = useModernContext(streams, !!episode, isAnime, noneCached);
   const sort = orderName === "together" && !state.sorted ? null : state.sort;
+  const speedVersion = speedProbe?.version ?? 0;
 
   // While the rows are held no row moves, comes in or goes away, not even when newer facts of a
   // source would sort or filter it elsewhere: what is held is the list as it is drawn. What the
@@ -130,8 +147,18 @@ export function ModernList({
   const pickHold = useHold();
   const asked = `${state.asked}|${settings.streamMode}`;
   const newest = useMemo(
-    () => sortModern(applyModernFilters(streams, filters, ctx), sort),
-    [streams, filters, ctx, sort],
+    () =>
+      sortModern(
+        applyModernFilters(streams, filters, ctx),
+        sort,
+        speedProbe
+          ? (s) => {
+              const st = speedProbe.getSpeed(s);
+              return st.status === "ok" ? st.mbps : null;
+            }
+          : undefined,
+      ),
+    [streams, filters, ctx, sort, speedProbe, speedVersion],
   );
   const rows = useHeldRows(newest, rowsHold.on, asked, streams);
   const changed = rowsHold.on && holdRows(rows, newest, true, rowId).changed;
@@ -175,6 +202,17 @@ export function ModernList({
 
   const play = useStable(onPlay);
   const wholeNames = useWholeNames();
+  const fastest = useMemo(
+    () => (speedProbe ? pickFastestProbedStream(rows) : null),
+    [rows, speedProbe, speedVersion],
+  );
+  const hasProbeable = useMemo(
+    () => (speedProbe ? rows.some((s) => isStreamProbeable(s, debrids)) : false),
+    [rows, debrids, speedProbe],
+  );
+  const probeRow = useStable((s: ScoredStream) => {
+    void speedProbe?.probeOne(s);
+  });
 
   return (
     <div className="flex flex-col gap-[30px]">
@@ -217,6 +255,20 @@ export function ModernList({
           addons={addons}
           streams={streams}
           pipelineDone={pipelineDone}
+          speedProbe={
+            speedProbe
+              ? {
+                  probing: speedProbe.batchProgress,
+                  fastest: fastest
+                    ? { mbps: fastest.result.mbps, latencyMs: fastest.result.latencyMs }
+                    : null,
+                  hasProbeable,
+                  onProbe: () => void speedProbe.probeBatch(rows),
+                  onStop: speedProbe.stopBatch,
+                  onSortFastest: () => setSort({ key: "speed", dir: "desc" }),
+                }
+              : undefined
+          }
         />
         <ModernHeadings sort={shown.sort} onSort={setSort} />
         <ModernRows order={order} holding={rowsHold.on} onHold={rowsHold.set}>
@@ -236,6 +288,9 @@ export function ModernList({
               failed={failedRows.has(stream)}
               queued={stream.infoHash != null && queuedHash === stream.infoHash}
               mostSeeders={mostSeeders}
+              speedState={speedProbe ? speedProbe.getSpeed(stream) : undefined}
+              isFastest={fastest !== null && rowId(fastest.stream) === rowId(stream)}
+              onProbeSpeed={speedProbe ? probeRow : undefined}
               onPlay={play}
               onIntent={warmUp}
               onIntentCancel={abandonPrewarmedStream}

@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useRef, type ReactNode } from "react";
-import { Check, Download, ExternalLink, Zap } from "lucide-react";
+import { Check, Download, ExternalLink, Gauge, Loader2, Zap } from "lucide-react";
 import { AddonLogo } from "@/components/addon-logo";
 import { DubSubPill, type DubSub } from "@/components/dub-sub-pill";
 import { FlagStack } from "@/components/flag";
@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n";
 import { useSettings } from "@/lib/settings";
 import { hasUncachedMarker } from "@/lib/streams/cached";
 import { INTENT_PREWARM_DELAY_MS } from "@/lib/streams/p2p-prewarm";
+import { formatSpeedMbps, type StreamSpeedState } from "@/lib/streams/speed-probe";
 import type { ScoredStream } from "@/lib/streams/types";
 import { EditionChip } from "../edition-chip";
 import { anyStreamCached, formatSize } from "../picker-utils";
@@ -54,6 +55,9 @@ export type ModernRowProps = {
   failed: boolean;
   queued: boolean;
   mostSeeders: number;
+  speedState?: StreamSpeedState;
+  isFastest?: boolean;
+  onProbeSpeed?: (s: ScoredStream) => void;
   onPlay: (s: ScoredStream) => void;
   onIntent: (s: ScoredStream) => void;
   onIntentCancel: (s: ScoredStream) => void;
@@ -80,6 +84,9 @@ export const ModernRow = memo(function ModernRow({
   failed,
   queued,
   mostSeeders,
+  speedState,
+  isFastest = false,
+  onProbeSpeed,
   onPlay,
   onIntent,
   onIntentCancel,
@@ -149,6 +156,9 @@ export const ModernRow = memo(function ModernRow({
           )}
           {isPick && (
             <span className="text-[12.5px] font-semibold text-accent">{t("Harbor's pick")}</span>
+          )}
+          {isFastest && (
+            <span className="text-[12.5px] font-semibold text-emerald-400">{t("Fastest")}</span>
           )}
           {playedLast && <PlayedLastBadge />}
           <HostMatchChip match={match} />
@@ -225,8 +235,33 @@ export const ModernRow = memo(function ModernRow({
           <bdi className="min-w-0 truncate">{addonName}</bdi>
         </div>
         <Availability stream={stream} debrids={debrids} queued={queued} />
+        {speedState && speedState.status !== "idle" && <SpeedBadge state={speedState} />}
       </Cell>
       <Cell name="actions" faded={false} className="flex items-center justify-end gap-1.5">
+        {hasFile && onProbeSpeed && (
+          <span
+            data-tv-nav-cell=""
+            className="relative z-10 flex opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100"
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onProbeSpeed(stream);
+              }}
+              disabled={speedState?.status === "probing"}
+              aria-label={t("Test stream speed")}
+              title={t("Test stream speed")}
+              className={`flex h-8 w-8 items-center justify-center rounded-full border border-edge-soft bg-elevated/80 text-ink-muted transition-colors hover:border-edge hover:text-ink disabled:opacity-60 ${BELOW_HEADINGS}`}
+            >
+              {speedState?.status === "probing" ? (
+                <Loader2 size={14} className="animate-spin text-accent" />
+              ) : (
+                <Gauge size={14} />
+              )}
+            </button>
+          </span>
+        )}
         {link && (
           // The control itself has to keep its opacity: the controller navigation skips one at 0.
           <span
@@ -489,4 +524,56 @@ function Availability({
     );
   }
   return null;
+}
+
+function SpeedBadge({ state }: { state: StreamSpeedState }) {
+  const t = useT();
+  if (state.status === "idle") return null;
+  if (state.status === "probing") {
+    return (
+      <p className="mt-1 flex items-center gap-1.5 text-[12px] tabular-nums text-accent">
+        <Loader2 size={11} className="shrink-0 animate-spin" />
+        <span>
+          {state.liveMbps != null ? `${formatSpeedMbps(state.liveMbps)}…` : t("Testing…")}
+        </span>
+      </p>
+    );
+  }
+  if (state.status === "error") {
+    if (state.reason === "unsupported") return null;
+    const msg =
+      state.reason === "timeout"
+        ? t("Timed out")
+        : state.reason === "http-error" && state.httpStatus
+          ? `HTTP ${state.httpStatus}`
+          : t("Unreachable");
+    return (
+      <p className="mt-1 flex items-center gap-1.5 text-[12px] text-danger/90">
+        <Gauge size={11} className="shrink-0" />
+        <span>{msg}</span>
+      </p>
+    );
+  }
+  const color =
+    state.verdict === "slow"
+      ? "text-danger"
+      : state.verdict === "tight"
+        ? "text-amber-400"
+        : "text-emerald-400";
+  const verdictLabel =
+    state.verdict === "slow"
+      ? t("May buffer")
+      : state.verdict === "tight"
+        ? t("Tight")
+        : state.verdict === "smooth" || state.verdict === "ok"
+          ? t("Smooth")
+          : null;
+  return (
+    <p className={`mt-1 flex items-center gap-1.5 text-[12px] font-medium tabular-nums ${color}`}>
+      <Gauge size={11} className="shrink-0" />
+      <span>{formatSpeedMbps(state.mbps)}</span>
+      <span className="text-ink-subtle font-normal">· {state.latencyMs}ms</span>
+      {verdictLabel && <span className="text-ink-muted font-normal">· {verdictLabel}</span>}
+    </p>
+  );
 }

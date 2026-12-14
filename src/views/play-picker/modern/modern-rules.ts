@@ -7,7 +7,7 @@ import { FACET_DIMS } from "../stream-facets";
 
 export type { ModernSort, ModernSortKey };
 
-const SORT_KEYS: readonly ModernSortKey[] = ["name", "resolution", "seeders", "size"];
+const SORT_KEYS: readonly ModernSortKey[] = ["name", "resolution", "seeders", "size", "speed"];
 
 const RESOLUTIONS: readonly Resolution[] = ["4K", "1080p", "720p", "480p", "SD"];
 
@@ -326,7 +326,11 @@ export function nextModernSort(current: ModernSort | null, key: ModernSortKey): 
   return { key, dir: first === "asc" ? "desc" : "asc" };
 }
 
-function sortValue(s: ScoredStream, key: ModernSortKey): string | number | null {
+function sortValue<T extends ScoredStream>(
+  s: T,
+  key: ModernSortKey,
+  speedMbps?: (s: T) => number | null,
+): string | number | null {
   switch (key) {
     case "name":
       return sourceName(s) || null;
@@ -338,6 +342,8 @@ function sortValue(s: ScoredStream, key: ModernSortKey): string | number | null 
       return knownSeeders(s);
     case "size":
       return knownSize(s);
+    case "speed":
+      return speedMbps ? speedMbps(s) : null;
   }
 }
 
@@ -348,11 +354,15 @@ function compareValues(a: string | number, b: string | number): number {
 }
 
 /** Sources without the sorted value stay at the end in both directions. */
-export function sortModern<T extends ScoredStream>(streams: T[], sort: ModernSort | null): T[] {
+export function sortModern<T extends ScoredStream>(
+  streams: T[],
+  sort: ModernSort | null,
+  speedMbps?: (s: T) => number | null,
+): T[] {
   if (!sort) return streams;
   const direction = sort.dir === "asc" ? 1 : -1;
   return streams
-    .map((stream) => ({ stream, value: sortValue(stream, sort.key) }))
+    .map((stream) => ({ stream, value: sortValue(stream, sort.key, speedMbps) }))
     .sort((a, b) => {
       if (a.value === null || b.value === null) {
         return a.value === b.value ? 0 : a.value === null ? 1 : -1;

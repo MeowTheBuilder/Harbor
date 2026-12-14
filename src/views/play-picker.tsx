@@ -55,6 +55,7 @@ import { isFilterEmpty, matchesCustomFilter } from "@/lib/streams/custom-filters
 import { useScrollMemory, useView, type PlayEpisode, type PlayerSrc } from "@/lib/view";
 import { prefetchSegments } from "@/lib/skip-intro";
 import { releaseIntentPrewarm } from "@/lib/streams/p2p-prewarm";
+import { parseMetaRuntimeMinutes, useStreamSpeedProbes } from "@/lib/streams/speed-probe";
 import { exitWindowFullscreen } from "@/lib/fullscreen-state";
 import { useWindowFullscreen } from "@/lib/use-window-fullscreen";
 import { AutoExhaustedModal } from "./play-picker/auto-exhausted-modal";
@@ -522,6 +523,12 @@ export function PlayPicker({
     playbackPreparationSignature,
     playbackPreparationSelection,
   ]);
+
+  const speedProbe = useStreamSpeedProbes({
+    debrids,
+    runtimeMinutes: useMemo(() => parseMetaRuntimeMinutes(metaForDisplay.runtime), [metaForDisplay.runtime]),
+    episodeHint: playbackPreparationHint,
+  });
 
   const langHiddenCount = useMemo(() => {
     if (!result || preferredLangs.length === 0) return 0;
@@ -1428,6 +1435,7 @@ export function PlayPicker({
             resolvingStream={resolving?.stream ?? null}
             queuedHash={queuedHash}
             inSession={inSession}
+            speedProbe={speedProbe}
           />
         ) : (settings.pickerLayout === "stremio" || isDownload) &&
           filteredPicker &&

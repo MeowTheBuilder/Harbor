@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Gauge, Loader2, Square } from "lucide-react";
 import type { Addon } from "@/lib/addons";
 import { useT } from "@/lib/i18n";
+import { formatSpeedMbps } from "@/lib/streams/speed-probe";
 import type { ScoredStream } from "@/lib/streams/types";
 import { PendingChip, Spinner, usePendingAddon } from "../pending-addon";
 import { handOnFocus } from "./hand-on-focus";
@@ -36,6 +37,8 @@ function orderSentence(t: Translate, name: ModernOrderName, sort: ModernSort | n
       return up ? t("Sorted by seeders, fewest first.") : t("Sorted by seeders, most first.");
     case "size":
       return up ? t("Sorted by size, smallest first.") : t("Sorted by size, largest first.");
+    case "speed":
+      return up ? t("Sorted by speed, slowest first.") : t("Sorted by speed, fastest first.");
   }
 }
 
@@ -53,6 +56,15 @@ function wayBack(t: Translate, name: ModernOrderName): string {
 const LINK =
   "shrink-0 text-ink underline decoration-edge underline-offset-[3px] transition-colors hover:decoration-ink";
 
+export type ModernSpeedProbeBar = {
+  probing: { done: number; total: number } | null;
+  fastest: { mbps: number; latencyMs: number } | null;
+  hasProbeable: boolean;
+  onProbe: () => void;
+  onStop: () => void;
+  onSortFastest: () => void;
+};
+
 /** Its height is fixed, so that nothing it says can move the rows. */
 export function ModernOrder({
   name,
@@ -64,6 +76,7 @@ export function ModernOrder({
   addons,
   streams,
   pipelineDone,
+  speedProbe,
 }: {
   name: ModernOrderName;
   sort: ModernSort | null;
@@ -75,6 +88,7 @@ export function ModernOrder({
   addons: Addon[] | null;
   streams: ScoredStream[];
   pipelineDone: boolean;
+  speedProbe?: ModernSpeedProbeBar;
 }) {
   const t = useT();
   return (
@@ -98,6 +112,51 @@ export function ModernOrder({
         </button>
       )}
       {!pipelineDone && <Waiting addons={addons} streams={streams} />}
+      {speedProbe && speedProbe.hasProbeable && (
+        <div className="flex shrink-0 items-center gap-2">
+          {speedProbe.probing ? (
+            <button
+              type="button"
+              onClick={speedProbe.onStop}
+              className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-elevated/80 px-2.5 py-0.5 text-[12px] font-medium text-ink transition-colors hover:border-danger/50 hover:text-danger"
+            >
+              <Loader2 size={12} className="animate-spin text-accent" />
+              <span className="tabular-nums">
+                {t("Testing {done}/{total}", {
+                  done: speedProbe.probing.done,
+                  total: speedProbe.probing.total,
+                })}
+              </span>
+              <Square size={10} fill="currentColor" className="ms-0.5 opacity-70" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={speedProbe.onProbe}
+              className="inline-flex items-center gap-1.5 rounded-full border border-edge-soft bg-elevated/60 px-2.5 py-0.5 text-[12px] font-medium text-ink-muted transition-colors hover:border-edge hover:text-ink"
+            >
+              <Gauge size={13} className="text-accent" />
+              <span>{t("Test speeds")}</span>
+            </button>
+          )}
+          {speedProbe.fastest && (
+            <button
+              type="button"
+              onClick={speedProbe.onSortFastest}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium tabular-nums transition-colors ${
+                sort?.key === "speed" && sort.dir === "desc"
+                  ? "border-accent/50 bg-accent-soft text-accent"
+                  : "border-edge-soft bg-elevated/60 text-ink-muted hover:border-edge hover:text-ink"
+              }`}
+            >
+              <span>
+                {t("Fastest: {speed}", { speed: formatSpeedMbps(speedProbe.fastest.mbps) })}
+              </span>
+              <span className="text-ink-subtle">· {speedProbe.fastest.latencyMs}ms</span>
+            </button>
+          )}
+        </div>
+      )}
       <p data-changed="" aria-live="polite" className="ms-auto shrink-0">
         {changed && (
           <span className="pe-3.5">
