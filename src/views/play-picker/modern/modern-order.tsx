@@ -39,8 +39,8 @@ function orderSentence(t: Translate, name: ModernOrderName, sort: ModernSort | n
       return up ? t("Sorted by size, smallest first.") : t("Sorted by size, largest first.");
     case "speed":
       return up
-        ? t("Grouped by quality, slowest first.")
-        : t("Grouped by quality, best speed first.");
+        ? t("Sorted by speed, slowest first.")
+        : t("Sorted by speed, fastest first.");
   }
 }
 

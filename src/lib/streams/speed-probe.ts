@@ -122,6 +122,19 @@ export async function probeHttpUrlSpeed(
       cache: "no-store",
       signal: ctrl.signal,
     });
+    if ((res.status === 405 || res.status === 416 || res.status === 501) && headers.Range) {
+      try {
+        void res.body?.cancel();
+      } catch {
+        /* noop */
+      }
+      res = await fetchFn(url, {
+        method: "GET",
+        redirect: "follow",
+        cache: "no-store",
+        signal: ctrl.signal,
+      });
+    }
   } catch {
     globalThis.clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onAbort);
@@ -168,7 +181,7 @@ export async function probeHttpUrlSpeed(
       tLastByte = performance.now();
     }
   } catch {
-    if (bytesRead === 0) {
+    if (bytesRead < 16_384) {
       return { status: "error", reason: timedOut ? "timeout" : "unreachable" };
     }
     tLastByte = performance.now();
@@ -468,7 +481,7 @@ export function useStreamSpeedProbes(opts: {
 
       const targets: ScoredStream[] = [];
       const seen = new Set<string>();
-      let debridResolvesLeft = 3;
+      let debridResolvesLeft = 8;
 
       for (const s of streams) {
         if (targets.length >= limit) break;

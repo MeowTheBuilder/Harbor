@@ -7,7 +7,9 @@ import { StreamCheckPill } from "@/components/player/stream-check-pill";
 import { AdReportButton } from "@/components/player/ad-report-button";
 import { XrayOverlay } from "@/components/player/xray/xray-overlay";
 import { BufferingIndicator } from "@/components/player/buffering-indicator";
+import { NetworkSpeedChip } from "@/components/player/network-speed-chip";
 import { P2pStatusChip } from "@/components/player/p2p-status-chip";
+import { useNetworkSpeed } from "@/lib/player/use-network-speed";
 import type { VolumeHudPosition, VolumeIndicatorState } from "@/components/player/volume-indicator";
 import type { ActionIndicatorState } from "@/components/player/action-indicator";
 import type { SpeedIndicatorState } from "@/components/player/speed-indicator";
@@ -231,6 +233,12 @@ export type PlayerOverlayLayersProps = {
 };
 
 export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOverlayLayersProps) {
+  const net = useNetworkSpeed({
+    active: p.engine === "mpv" && !p.isLocalSrc && !p.pipMode && !p.drawMode,
+    isMpv: p.engine === "mpv",
+    engineStats: p.engineStats,
+    intervalMs: 800,
+  });
   const roomAvatarTopLeft =
     p.inRoom && !p.avatarsHidden && p.participants.length > 0 && p.avatarsCorner === "top-left";
   const roomAvatarTopRight =
@@ -319,6 +327,7 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
       {!p.tenFoot && !p.pipMode && (
         <BufferingIndicator
           show={p.snap.buffering && (p.snap.status === "playing" || p.snap.status === "paused")}
+          networkSpeedBps={net.bytesPerSec}
         />
       )}
 
@@ -540,6 +549,11 @@ export const PlayerOverlayLayers = memo(function PlayerOverlayLayers(p: PlayerOv
       <P2pStatusChip
         stats={p.engineStats}
         visible={p.isP2pEngine && p.showChrome && !p.pipMode && !p.drawMode}
+      />
+      <NetworkSpeedChip
+        bytesPerSec={net.bytesPerSec}
+        bufferSec={net.bufferSec}
+        visible={!p.isP2pEngine && !p.isLocalSrc && p.engine === "mpv" && (p.showChrome || p.snap.buffering) && !p.pipMode && !p.drawMode}
       />
 
       <LiveLayer

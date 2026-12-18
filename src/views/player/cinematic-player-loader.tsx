@@ -18,6 +18,11 @@ import { isBundledEngineUrl, isLocalEngineUrl } from "@/lib/stremio-server";
 import { StreamLoadingBar } from "./stream-loading-bar";
 import { useP2pPreparingStatus } from "./use-p2p-preparing-status";
 import { useMedia } from "@/components/hover-preview/scene";
+import {
+  formatBytesPerSec,
+  formatMbpsFromBps,
+  useNetworkSpeed,
+} from "@/lib/player/use-network-speed";
 
 const LOADER_BUBBLES = [8, 20, 33, 47, 60, 72, 85, 94];
 
@@ -114,6 +119,12 @@ export function CinematicPlayerLoader({
     infoHash: src.streamRef?.infoHash ?? null,
     fileIdx: src.streamRef?.fileIdx ?? null,
     active: showing && isLocalEngine,
+  });
+  const net = useNetworkSpeed({
+    active: showing && !isLocal,
+    isMpv: true,
+    engineStats,
+    intervalMs: 500,
   });
   if (!mounted) return null;
   const backdrop = src.episode?.still || src.meta.background || src.meta.poster;
@@ -248,7 +259,17 @@ export function CinematicPlayerLoader({
             </div>
           )
         ) : (
-          <HarborLoader size="md" caption={isLocal ? t("Loading") : t("Connecting")} />
+          <div className="flex flex-col items-center gap-3">
+            <HarborLoader size="md" caption={isLocal ? t("Loading") : t("Connecting")} />
+            {!isLocal && net.bytesPerSec != null && (
+              <p className="text-[12.5px] font-medium tracking-wide text-white/65 tabular-nums">
+                ↓ {formatBytesPerSec(net.bytesPerSec)} ({formatMbpsFromBps(net.bytesPerSec)})
+                {net.bufferSec != null && net.bufferSec > 0
+                  ? ` · ${net.bufferSec.toFixed(1)}s buffered`
+                  : ""}
+              </p>
+            )}
+          </div>
         )}
         {!kid && showEngineActivity && !isLocalEngine && (
           <p className="text-[12.5px] font-medium tracking-wide text-white/50 tabular-nums">
